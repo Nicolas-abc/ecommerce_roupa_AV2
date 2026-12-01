@@ -1,0 +1,69 @@
+generator client {
+    provider            = "prisma-client"
+    output              = "../src/generated/prisma"
+    importFileExtension = "ts"
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+model Produto {
+    id               Int               @id @default(autoincrement())
+    nome             String
+    descricao        String?
+    precoBase        Decimal           @db.Decimal(10, 2)
+    categoria        String
+    composicaoTextil String?
+    imagemUrl        String?
+    ativo            Boolean           @default(true)
+    criadoEm         DateTime          @default(now())
+    variantes        VarianteProduto[]
+}
+
+model VarianteProduto {
+    id                String  @id @default(cuid())
+    sku               String  @unique
+    cor               String
+    tamanho           String
+    quantidadeEstoque Int     @default(0)
+    imagemUrl         String?
+    produtoId         Int
+    produto           Produto @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+}
+
+model Pedido {
+    id                Int                @id @default(autoincrement())
+    clienteNome       String
+    clienteEmail      String
+    clienteCpf        String
+    metodoPagamento   String
+    status            String             @default("PAGO")
+    valorTotal        Decimal            @db.Decimal(10, 2)
+    entregueEm        DateTime?
+    criadoEm          DateTime           @default(now())
+    itens             ItemPedido[]
+    solicitacoesTroca SolicitacaoTroca[]
+}
+
+model ItemPedido {
+    id            Int     @id @default(autoincrement())
+    pedidoId      Int
+    varianteSku   String
+    nomeProduto   String
+    cor           String
+    tamanho       String
+    quantidade    Int
+    precoUnitario Decimal @db.Decimal(10, 2)
+    pedido        Pedido  @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+}
+
+model SolicitacaoTroca {
+    id             Int      @id @default(autoincrement())
+    pedidoId       Int
+    motivo         String
+    acaoDesejada   String
+    codigoPostagem String
+    criadoEm       DateTime @default(now())
+    pedido         Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+}

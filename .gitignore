@@ -1,0 +1,17 @@
+# Dependências
+node_modules/
+frontend/node_modules/
+backend/node_modules/
+
+# Variáveis de ambiente e segredos
+.env
+backend/.env
+frontend/.env
+
+# Builds de produção
+dist/
+frontend/dist/
+backend/dist/
+
+# Arquivos do sistema
+.DS_Store

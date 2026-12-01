@@ -1,0 +1,14 @@
+{
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "autoprefixer": "^10.7.0",
+    "postcss": "^8.5.33",
+    "prisma": "^7.10.1",
+    "tailwindcss": "^3.4.19"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "lucide-react": "^1.80.0",
+    "pg": "^8.23.1"
+  }
+}
