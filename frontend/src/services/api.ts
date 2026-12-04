@@ -1,4 +1,11 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3333/api';
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+const API_URL = (configuredApiUrl || (import.meta.env.DEV ? 'http://localhost:3333/api' : ''))
+  .replace(/\/+$/, '');
+
+if (!API_URL) {
+  throw new Error('Configure VITE_API_URL com o endereço da API antes do build de produção.');
+}
+
 const TOKEN_KEY = 'atelier_admin_token';
 
 export interface VarianteProduto {
@@ -89,7 +96,12 @@ export const api = {
   },
 
   logoutAdmin() {
+    const token = sessionStorage.getItem(TOKEN_KEY) || '';
     sessionStorage.removeItem(TOKEN_KEY);
+    void fetch(`${API_URL}/admin/logout`, {
+      method: 'POST',
+      headers: { 'x-admin-token': token },
+    }).catch(() => undefined);
   },
 
   isAdminAutenticado(): boolean {
@@ -108,7 +120,6 @@ export const api = {
     precoBase: number;
     categoria: string;
     composicaoTextil?: string;
-    imagemUrl?: string;
     variantes: Array<{
       sku: string;
       cor: string;
@@ -116,11 +127,20 @@ export const api = {
       quantidadeEstoque: number;
       imagemUrl?: string;
     }>;
-  }) {
+  }, imagem?: File) {
+    const formData = new FormData();
+    formData.append('nome', dados.nome);
+    formData.append('precoBase', String(dados.precoBase));
+    formData.append('categoria', dados.categoria);
+    formData.append('variantes', JSON.stringify(dados.variantes));
+    if (dados.descricao) formData.append('descricao', dados.descricao);
+    if (dados.composicaoTextil) formData.append('composicaoTextil', dados.composicaoTextil);
+    if (imagem) formData.append('imagem', imagem);
+
     const res = await fetch(`${API_URL}/produtos`, {
       method: 'POST',
-      headers: getAdminHeaders(),
-      body: JSON.stringify(dados),
+      headers: { 'x-admin-token': sessionStorage.getItem(TOKEN_KEY) || '' },
+      body: formData,
     });
     return handleResponse(res);
   },

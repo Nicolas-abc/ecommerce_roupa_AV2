@@ -1,116 +1,111 @@
-# Documentação Técnica — Atelier Moda (E-commerce Full-Stack)
-
-## 1. Visão Geral da Arquitetura
-
-O sistema segue uma arquitetura **Cliente-Servidor (RESTful)** desacoplada, dividida em três camadas principais:
-
-1. **Camada de Apresentação (`frontend/`):** Single Page Application (SPA) desenvolvida em **React 18 + TypeScript + Vite**, utilizando Tailwind CSS para estilização responsiva. A comunicação HTTP é centralizada no módulo `src/services/api.ts` via `fetch` nativo.
-2. **Camada de Aplicação e Domínio (`backend/`):** API REST em **Node.js + Express + TypeScript**, estruturada sob o padrão arquitetural em camadas (**Controller → Service → Repository**):
-   * **Controllers (`src/controller/`):** Recebem as requisições HTTP, validam payloads de entrada e retornam status codes semânticos (`200`, `201`, `400`, `404`, `500`).
-   * **Services (`src/services/`):** Encapsulam as regras de negócio (validação de unicidade de SKU, cálculo de frete grátis acima de R$ 299,00, baixa atômica de estoque e cálculo da janela legal de 7 dias do CDC para trocas).
-   * **Repositories (`src/repositories/`):** Abstraem o acesso à persistência utilizando **Prisma ORM**, isolando queries SQL da lógica de domínio.
-3. **Camada de Persistência (PostgreSQL 16):** Banco de dados relacional executado em container Docker (`postgres-ecommerce`), garantindo integridade referencial entre produtos, variantes (SKUs), pedidos e solicitações de troca.
+# Documentação Técnica e Especificação de Requisitos (AV2)
+**Projeto:** Atelier Moda — Plataforma E-Commerce B2C de Vestuário
+**Repositório Oficial:** https://github.com/Nicolas-abc/ecomerce_roupa_AV2
 
 ---
 
-## 2. Modelagem de Dados (Entidades e Relacionamentos)
+## 1. Apresentação e Equipe de Desenvolvimento
+
+O **Atelier Moda** é uma aplicação web full-stack de comércio eletrônico B2C voltada ao varejo de moda e vestuário. O sistema contempla o ciclo completo de operação digital:
+
+* **Vitrine Pública (`/`):** Catálogo editorial responsivo com busca textual, filtro por categoria, seleção de variantes por cor e tamanho (SKU), guia de medidas e sacola lateral com cálculo automático de frete grátis (`≥ R$ 299,00`).
+* **Checkout Acadêmico e Pós-Venda:** Registro de pedidos pendentes de pagamento; não há integração com provedor de pagamentos nem baixa de estoque no checkout. O portal demonstra o fluxo de trocas e devoluções conforme o Código de Defesa do Consumidor (CDC Art. 49).
+* **Painel Administrativo (`/admin`):** Área restrita autenticada via token (`x-admin-token`) com indicadores executivos (KPIs), cadastro de produtos e SKUs, reposição de estoque com alerta de escassez (`≤ 3 unidades`) e confirmação de entrega de pedidos.
+
+### Tabela 1.1 — Integrantes e Papéis Técnicos
+
+| Integrante | Papel Técnico | Responsabilidades Principais |
+| :--- | :--- | :--- |
+| **Nicolas Andrey** | Desenvolvedor Full-Stack & Líder Técnico | Arquitetura geral do sistema, integração Frontend/Backend, regras de registro de pedidos e especificação do **UC01**. |
+| **Marlos Cesar** | Desenvolvedor Frontend UI/UX & SPA | Implementação da vitrine pública, sacola lateral, responsividade em Tailwind CSS e especificação do **UC02**. |
+| **Yuri Galvão** | Desenvolvedor Backend & Banco de Dados | Modelagem relacional no Prisma/PostgreSQL, endpoints RESTful, regras do CDC e especificação do **UC03**. |
+| **Victor Galvão** | Engenheiro DevOps, Segurança & QA | Autenticação administrativa (`x-admin-token`), conteinerização Docker, testes de integração e especificação do **UC04**. |
+
+---
+
+## 2. Arquitetura do Sistema (Padrão MVC / Camadas)
+
+O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em três camadas:
+
+1. **Camada de Apresentação (`frontend/`):** Single Page Application (SPA) construída em **React 18 + TypeScript + Vite + Tailwind CSS**. Centraliza as chamadas HTTP no cliente `src/services/api.ts` utilizando `fetch` nativo e injeta o cabeçalho `x-admin-token` nas rotas administrativas.
+2. **Camada de Aplicação e Domínio (`backend/`):** API RESTful em **Node.js + Express + TypeScript**, organizada sob o padrão em camadas (**Controller → Service → Repository**):
+   * **Controllers (`src/controller/`):** Recebem requisições HTTP, validam parâmetros de entrada e retornam códigos de status semânticos (`200`, `201`, `400`, `401`, `404`, `500`).
+   * **Services (`src/services/`):** Implementam as regras de negócio (`RN01`–`RN12`), transações atômicas de estoque e cálculo de prazos legais.
+   * **Repositories (`src/repositories/`):** Isolam o acesso a dados por meio de interfaces (`IProdutoRepository → ProdutoRepositoryImpl`) implementadas com **Prisma ORM**.
+3. **Camada de Persistência (PostgreSQL 16):** Banco de dados relacional executado em container Docker, garantindo integridade referencial e isolamento transacional.
+
+---
+
+## 3. Modelagem de Dados (Entidades e Relacionamentos)
 
 | Entidade | Atributos Principais | Relacionamentos e Restrições |
 | :--- | :--- | :--- |
-| **Produto** | `id`, `nome`, `descricao`, `precoBase`, `categoria`, `composicaoTextil` | `1:N` com `VarianteProduto`. Um produto agrupa variações físicas de cor e tamanho. |
+| **Produto** | `id`, `nome`, `descricao`, `precoBase`, `categoria`, `composicaoTextil` | `1:N` com `VarianteProduto`. Agrupa variações físicas de cor e tamanho. |
 | **VarianteProduto** | `id`, `sku` (Unique), `cor`, `tamanho`, `quantidadeEstoque`, `produtoId` | `N:1` com `Produto`. Controla o saldo individual por grade (`P`, `M`, `G`, `GG`). |
 | **Pedido** | `id`, `clienteNome`, `clienteEmail`, `clienteCpf`, `metodoPagamento`, `status`, `entregueEm`, `criadoEm` | `1:N` com `ItemPedido` e `1:N` com `SolicitacaoTroca`. |
-| **ItemPedido** | `id`, `pedidoId`, `varianteSku`, `quantidade`, `precoUnitario` | Vincula o SKU adquirido e a quantidade debitada do estoque no ato do checkout. |
-| **SolicitacaoTroca** | `id`, `pedidoId`, `motivo`, `acaoDesejada`, `codigoPostagem`, `criadoEm` | `N:1` com `Pedido`. Permite `TROCA_TAMANHO` ou `CREDITO_LOJA`. |
+| **ItemPedido** | `id`, `pedidoId`, `varianteSku`, `quantidade`, `precoUnitario` | Registra o SKU e a quantidade solicitada no pedido; o estoque não é debitado enquanto não houver confirmação de pagamento. |
+| **SolicitacaoTroca** | `id`, `pedidoId`, `motivo`, `acaoDesejada`, `codigoPostagem`, `criadoEm` | `N:1` com `Pedido`. Aceita `TROCA_TAMANHO` ou `CREDITO_LOJA`. |
 
 ---
 
-## 3. Especificação dos Casos de Uso e Regras de Negócio
+## 4. Casos de Uso (UC01 – UC04)
 
 ### UC01 — Gestão de Catálogo e Controle de Estoque (`/admin`)
-* **Unicidade de SKU:** Antes de persistir uma nova peça, `ProdutoServiceImpl` verifica via `findBySku` se o código SKU já existe no banco, bloqueando duplicidades.
-* **Reposicionamento de Saldo:** O endpoint `PATCH /api/produtos/variantes/:sku/estoque` permite alimentar ou corrigir o saldo de uma variante específica sem alterar os dados cadastrais do produto pai.
+* **Ator Principal:** Administrador da Loja.
+* **Pré-condição:** Sessão autenticada com `x-admin-token` válido (`UC04`).
+* **Fluxo Principal:**
+  1. O administrador preenche os dados do produto pai (`nome`, `descricao`, `precoBase`, `categoria`, `composicaoTextil`) e adiciona uma ou mais variantes (`sku`, `cor`, `tamanho`, `quantidadeEstoque`).
+  2. O sistema valida a unicidade de cada código `sku` e persiste o catálogo via `POST /api/produtos`.
+  3. Para reposição posterior, o administrador informa o novo saldo da variante e o sistema atualiza o estoque via `PATCH /api/produtos/variantes/:sku/estoque`.
 
-### UC02 — Experiência de Compra e Checkout Sob Demanda (`/`)
-* **Indicador de Escassez:** Variantes com `0 < quantidadeEstoque <= 3` exibem alerta visual de *Últimas unidades*; variantes com saldo `0` bloqueiam adição à sacola.
-* **Regra de Frete:** Pedidos com subtotal $\ge \text{R\$ } 299,00$ recebem isenção automática de frete; abaixo desse valor, aplica-se tarifa fixa de $\text{R\$ } 24,90$.
-* **Lazy Registration:** O visitante navega livremente pelo catálogo sem autenticação prévia; a identificação é exigida apenas no fechamento do pedido e armazenada em `localStorage` com opção de consentimento LGPD.
-* **Integridade de Estoque:** Ao confirmar o pedido (`POST /api/pedidos`), o backend valida se há saldo suficiente para todos os itens antes de efetuar a baixa em estoque.
+### UC02 — Navegação na Vitrine e Registro de Pedido (`/`)
+* **Ator Principal:** Cliente / Visitante.
+* **Fluxo Principal:**
+  1. O cliente navega pela vitrine pública, filtra por categoria ou busca textual e seleciona cor e tamanho disponíveis.
+  2. O sistema calcula dinamicamente o subtotal e aplica frete grátis (`≥ R$ 299,00`) ou frete fixo (`R$ 24,90`).
+  3. No checkout, o cliente preenche nome, e-mail, CPF e método de pagamento (*Lazy Registration*, sem necessidade de senha prévia).
+  4. O backend valida os itens e registra o pedido com status `PENDENTE_PAGAMENTO`. O checkout é acadêmico: não processa pagamentos reais e não baixa o estoque.
 
-### UC03 — Pós-Venda e Trocas (Conformidade CDC Art. 49)
-* **Marco Temporal de Entrega:** O endpoint `PATCH /api/pedidos/:id/entregar` registra a data/hora efetiva da entrega (`entregueEm`) e altera o status do pedido para `ENTREGUE`.
-* **Validação da Janela de 7 Dias:** No endpoint `POST /api/trocas`, o serviço calcula a diferença em dias corridos entre a data atual e `entregueEm`. Solicitações feitas antes da entrega ou após **7 dias corridos** são rejeitadas; solicitações válidas geram um código de autorização de postagem reversa.
+### UC03 — Pós-Venda, Confirmação de Entrega e Trocas (CDC Art. 49)
+* **Atores:** Administrador (confirmação de entrega) e Cliente (solicitação de troca/devolução).
+* **Fluxo Principal:**
+  1. O administrador marca o pedido como entregue (`PATCH /api/pedidos/:id/entregar`), gravando o carimbo temporal `entregueEm`.
+  2. No portal de pós-venda, o cliente informa o número do pedido, o motivo e a ação desejada (`TROCA_TAMANHO` ou `CREDITO_LOJA`).
+  3. O sistema verifica se o pedido está com status `ENTREGUE` e se a solicitação ocorre dentro de **7 dias corridos** a partir de `entregueEm`.
+  4. Estando dentro do prazo legal, o sistema registra a solicitação (`POST /api/trocas`) e gera o código de autorização de postagem reversa.
 
----
-
-## 4. Contratos da API REST (`http://localhost:3333/api`)
-
-### 4.1. Cadastrar Produto e Variante
-* **Rota:** `POST /api/produtos`
-* **Payload (JSON):**
-```json
-{
-  "nome": "Jaqueta Sarja Minimal",
-  "descricao": "Corte reto com botões metálicos",
-  "precoBase": 329.90,
-  "categoria": "Casacos",
-  "composicaoTextil": "100% Algodão",
-  "variantes": [
-    {
-      "sku": "JAQ-PRT-M",
-      "cor": "Preto",
-      "tamanho": "M",
-      "quantidadeEstoque": 5
-    }
-  ]
-}
-```
-* **Respostas:** `201 Created` (objeto criado) | `400 Bad Request` (SKU duplicado ou campos obrigatórios ausentes).
-
-### 4.2. Atualizar Estoque por SKU
-* **Rota:** `PATCH /api/produtos/variantes/:sku/estoque`
-* **Payload (JSON):**
-```json
-{
-  "quantidadeEstoque": 12
-}
-```
-* **Respostas:** `200 OK` | `404 Not Found` (SKU não localizado).
-
-### 4.3. Finalizar Pedido (Checkout)
-* **Rota:** `POST /api/pedidos`
-* **Payload (JSON):**
-```json
-{
-  "clienteNome": "Nicolas Silva",
-  "clienteEmail": "nicolas@email.com",
-  "clienteCpf": "12345678900",
-  "metodoPagamento": "PIX",
-  "itens": [
-    {
-      "varianteSku": "JAQ-PRT-M",
-      "quantidade": 1
-    }
-  ]
-}
-```
-* **Respostas:** `201 Created` (retorna `id` do pedido confirmado) | `400 Bad Request` (estoque insuficiente).
-
-### 4.4. Confirmar Entrega e Solicitar Troca
-* **Confirmar Entrega:** `PATCH /api/pedidos/:id/entregar` → `200 OK`
-* **Solicitar Troca:** `POST /api/trocas`
-```json
-{
-  "pedidoId": 1,
-  "motivo": "Tamanho ficou pequeno",
-  "acaoDesejada": "TROCA_TAMANHO"
-}
-```
-* **Respostas:** `201 Created` (retorna `codigoPostagem`) | `400 Bad Request` (pedido não entregue ou prazo de 7 dias expirado).
+### UC04 — Autenticação Administrativa e Proteção de Rotas (`/admin`)
+* **Ator Principal:** Administrador da Loja.
+* **Fluxo Principal:**
+  1. O administrador acessa `/admin` e insere a chave de acesso administrativa.
+  2. O frontend armazena o token na sessão e envia o cabeçalho HTTP `x-admin-token` nas requisições protegidas (`POST /api/admin/login`, `POST /api/produtos`, `PATCH /api/produtos/variantes/:sku/estoque`, `PATCH /api/pedidos/:id/entregar`).
+  3. O middleware `adminAuth` valida o token contra a variável de ambiente `ADMIN_TOKEN`; tokens ausentes ou inválidos são bloqueados com status `401 Unauthorized`.
 
 ---
 
-## 5. Segurança, Variáveis de Ambiente e Controle de Versão
+## 5. Regras de Negócio (RN01 – RN12)
 
-* **Isolamento de Credenciais:** Arquivos `.env` contendo `DATABASE_URL` são ignorados pelo Git via `.gitignore` na raiz do repositório.
-* **Política de CORS:** Configurada no servidor Express (`src/server.ts`) para permitir requisições originadas do cliente Vite (`http://localhost:5173`).
+* **RN01 (Unicidade de SKU):** Nenhum código SKU pode ser cadastrado em duplicidade no banco de dados.
+* **RN02 (Preços e Quantidades Positivas):** Todo produto deve possuir `precoBase > 0` e toda variante deve possuir `quantidadeEstoque >= 0`.
+* **RN03 (Alerta de Estoque Baixo):** Variantes com saldo entre `1` e `3` unidades (`≤ 3 unidades`) exibem indicador visual de escassez na vitrine e no painel administrativo.
+* **RN04 (Bloqueio de Item Esgotado):** Variantes com `quantidadeEstoque === 0` ficam indisponíveis para seleção e adição à sacola.
+* **RN05 (Pedido pendente):** A criação do pedido é transacional e valida a disponibilidade atual dos itens. O pedido começa com status `PENDENTE_PAGAMENTO`; não há baixa de estoque até uma futura confirmação de pagamento, etapa ainda não implementada.
+* **RN06 (Lazy Registration):** O cliente não precisa criar conta ou senha para comprar; seus dados básicos são vinculados diretamente ao registro do pedido.
+* **RN07 (Política de Frete):** Pedidos com subtotal igual ou superior a **R$ 299,00** recebem frete grátis (**R$ 0,00**); pedidos abaixo desse valor recebem frete fixo de **R$ 24,90**.
+* **RN08 (Pré-requisito de Entrega para Troca):** Nenhuma solicitação de troca ou devolução pode ser aberta enquanto o pedido não estiver com status `ENTREGUE`.
+* **RN09 (Prazo Legal de Arrependimento — CDC Art. 49):** Solicitações de troca ou devolução só são aceitas até **7 dias corridos** contados a partir de `entregueEm`.
+* **RN10 (Geração de Postagem Reversa):** Toda solicitação de troca aprovada gera automaticamente um código único de autorização de postagem.
+* **RN11 (Isolamento de Rotas Administrativas):** Operações de escrita no catálogo, ajuste de estoque e confirmação de entrega exigem cabeçalho `x-admin-token` válido.
+* **RN12 (Proteção de Segredos e CORS):** Credenciais (`DATABASE_URL`, `ADMIN_TOKEN`) residem exclusivamente em arquivos `.env` ignorados pelo Git, e a API restringe origens via política CORS.
+
+---
+
+## 6. Contratos da API REST (`http://localhost:3333/api`)
+
+### 6.1. Autenticação Administrativa
+* **Rota:** `POST /api/admin/login`
+* **Payload (JSON):**
+```json
+{
+  "token": "sua-chave-admin"
+}

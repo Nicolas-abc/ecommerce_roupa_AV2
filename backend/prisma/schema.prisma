@@ -38,7 +38,7 @@ model Pedido {
     clienteEmail      String
     clienteCpf        String
     metodoPagamento   String
-    status            String             @default("PAGO")
+    status            String             @default("PENDENTE_PAGAMENTO")
     valorTotal        Decimal            @db.Decimal(10, 2)
     entregueEm        DateTime?
     criadoEm          DateTime           @default(now())

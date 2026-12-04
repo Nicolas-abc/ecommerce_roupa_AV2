@@ -3,7 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.js';
 
 if (!process.env.DATABASE_URL) {
-  throw new Error('DATABASE_URL não está definida no arquivo .env.');
+  throw new Error('DATABASE_URL não está definida no ambiente.');
 }
 
 const adapter = new PrismaPg({

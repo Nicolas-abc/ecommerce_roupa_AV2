@@ -78,8 +78,9 @@ export class ProdutoRepositoryImpl implements IProdutoRepository {
   }
 
   async delete(id: number): Promise<void> {
-    await prisma.produto.delete({
+    await prisma.produto.update({
       where: { id },
+      data: { ativo: false },
     });
   }
 }

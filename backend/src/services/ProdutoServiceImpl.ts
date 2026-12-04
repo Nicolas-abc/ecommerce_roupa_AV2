@@ -12,11 +12,18 @@ export class ProdutoServiceImpl implements IProdutoService {
   constructor(private readonly produtoRepository: IProdutoRepository) {}
 
   async salvarProduto(dados: CriarProdutoDTO): Promise<ResultadoCriacaoProduto> {
-    if (!dados.nome || !dados.categoria || dados.precoBase == null) {
+    if (
+      typeof dados.nome !== 'string' ||
+      dados.nome.trim().length < 2 ||
+      typeof dados.categoria !== 'string' ||
+      dados.categoria.trim().length < 2 ||
+      dados.precoBase == null
+    ) {
       throw new AppError('Nome, categoria e preço base são obrigatórios.', 400);
     }
 
-    if (Number(dados.precoBase) <= 0) {
+    const precoBase = Number(dados.precoBase);
+    if (!Number.isFinite(precoBase) || precoBase <= 0) {
       throw new AppError('O preço base deve ser maior que zero.', 400);
     }
 
@@ -25,7 +32,17 @@ export class ProdutoServiceImpl implements IProdutoService {
     }
 
     for (const v of dados.variantes) {
-      if (!v.sku || !v.cor || !v.tamanho || v.quantidadeEstoque < 0) {
+      if (
+        typeof v.sku !== 'string' ||
+        v.sku.trim().length < 2 ||
+        typeof v.cor !== 'string' ||
+        v.cor.trim().length < 2 ||
+        typeof v.tamanho !== 'string' ||
+        v.tamanho.trim().length < 1 ||
+        !Number.isInteger(v.quantidadeEstoque) ||
+        v.quantidadeEstoque < 0 ||
+        v.quantidadeEstoque > 100000
+      ) {
         throw new AppError('Todas as variantes exigem SKU, cor, tamanho e estoque válido.', 400);
       }
 
@@ -46,8 +63,8 @@ export class ProdutoServiceImpl implements IProdutoService {
   }
 
   async atualizarEstoqueVariante(sku: string, novaQuantidade: number): Promise<VarianteProduto> {
-    if (Number.isNaN(novaQuantidade) || novaQuantidade < 0) {
-      throw new AppError('A quantidade em estoque não pode ser negativa.', 400);
+    if (!sku.trim() || !Number.isInteger(novaQuantidade) || novaQuantidade < 0 || novaQuantidade > 100000) {
+      throw new AppError('A quantidade em estoque deve ser um inteiro entre 0 e 100000.', 400);
     }
 
     const variante = await this.produtoRepository.findBySku(sku);
@@ -59,6 +76,22 @@ export class ProdutoServiceImpl implements IProdutoService {
   }
 
   async adicionarVariante(produtoId: number, dados: NovaVarianteDTO): Promise<VarianteProduto> {
+    if (
+      !Number.isInteger(produtoId) ||
+      produtoId <= 0 ||
+      typeof dados.sku !== 'string' ||
+      dados.sku.trim().length < 2 ||
+      typeof dados.cor !== 'string' ||
+      dados.cor.trim().length < 2 ||
+      typeof dados.tamanho !== 'string' ||
+      dados.tamanho.trim().length < 1 ||
+      !Number.isInteger(dados.quantidadeEstoque) ||
+      dados.quantidadeEstoque < 0 ||
+      dados.quantidadeEstoque > 100000
+    ) {
+      throw new AppError('Dados da variante inválidos.', 400);
+    }
+
     const produto = await this.produtoRepository.findById(produtoId);
     if (!produto) {
       throw new AppError('Produto não encontrado.', 404);
