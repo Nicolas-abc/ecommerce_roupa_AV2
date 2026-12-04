@@ -318,7 +318,7 @@ export function App() {
       await carregarDados();
       avisar(
         'ok',
-        `Pedido #${pedido.id} registrado com pagamento pendente. Este checkout acadêmico não processa pagamentos reais.`
+        `Pedido #${pedido.id} confirmado na simulação acadêmica. Nenhum pagamento real foi processado.`
       );
     } catch (err: any) {
       avisar('erro', err.message);
@@ -1808,8 +1808,8 @@ export function App() {
                     <option value="BOLETO">Boleto Bancário (simulação)</option>
                   </select>
                   <p className="text-xs text-amber-800 bg-amber-50 rounded-lg p-3">
-                    Checkout acadêmico: nenhum pagamento real será processado. O pedido ficará
-                    pendente e o estoque não será baixado.
+                    Simulação acadêmica: nenhum pagamento real será processado. O pedido será
+                    marcado como pago e o estoque será baixado para demonstrar o fluxo.
                   </p>
                   <button
                     type="submit"
@@ -1818,7 +1818,7 @@ export function App() {
                   >
                     {processandoPedido
                       ? 'Processando...'
-                      : `Registrar Pedido (${formatarMoeda(totalSacola)})`}
+                      : `Simular Pagamento (${formatarMoeda(totalSacola)})`}
                   </button>
                 </form>
               )}

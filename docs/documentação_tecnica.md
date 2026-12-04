@@ -9,7 +9,7 @@
 O **Atelier Moda** é uma aplicação web full-stack de comércio eletrônico B2C voltada ao varejo de moda e vestuário. O sistema contempla o ciclo completo de operação digital:
 
 * **Vitrine Pública (`/`):** Catálogo editorial responsivo com busca textual, filtro por categoria, seleção de variantes por cor e tamanho (SKU), guia de medidas e sacola lateral com cálculo automático de frete grátis (`≥ R$ 299,00`).
-* **Checkout Acadêmico e Pós-Venda:** Registro de pedidos pendentes de pagamento; não há integração com provedor de pagamentos nem baixa de estoque no checkout. O portal demonstra o fluxo de trocas e devoluções conforme o Código de Defesa do Consumidor (CDC Art. 49).
+* **Checkout Acadêmico e Pós-Venda:** Simulação de pagamento que registra o pedido como pago e baixa o estoque transacionalmente; não há integração com provedor financeiro nem cobrança real. O portal demonstra o fluxo de trocas e devoluções conforme o Código de Defesa do Consumidor (CDC Art. 49).
 * **Painel Administrativo (`/admin`):** Área restrita autenticada via token (`x-admin-token`) com indicadores executivos (KPIs), cadastro de produtos e SKUs, reposição de estoque com alerta de escassez (`≤ 3 unidades`) e confirmação de entrega de pedidos.
 
 ### Tabela 1.1 — Integrantes e Papéis Técnicos
@@ -43,7 +43,7 @@ O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em tr
 | **Produto** | `id`, `nome`, `descricao`, `precoBase`, `categoria`, `composicaoTextil` | `1:N` com `VarianteProduto`. Agrupa variações físicas de cor e tamanho. |
 | **VarianteProduto** | `id`, `sku` (Unique), `cor`, `tamanho`, `quantidadeEstoque`, `produtoId` | `N:1` com `Produto`. Controla o saldo individual por grade (`P`, `M`, `G`, `GG`). |
 | **Pedido** | `id`, `clienteNome`, `clienteEmail`, `clienteCpf`, `metodoPagamento`, `status`, `entregueEm`, `criadoEm` | `1:N` com `ItemPedido` e `1:N` com `SolicitacaoTroca`. |
-| **ItemPedido** | `id`, `pedidoId`, `varianteSku`, `quantidade`, `precoUnitario` | Registra o SKU e a quantidade solicitada no pedido; o estoque não é debitado enquanto não houver confirmação de pagamento. |
+| **ItemPedido** | `id`, `pedidoId`, `varianteSku`, `quantidade`, `precoUnitario` | Registra o SKU, a quantidade simulada no pedido e o preço unitário; o estoque é debitado durante a transação acadêmica. |
 | **SolicitacaoTroca** | `id`, `pedidoId`, `motivo`, `acaoDesejada`, `codigoPostagem`, `criadoEm` | `N:1` com `Pedido`. Aceita `TROCA_TAMANHO` ou `CREDITO_LOJA`. |
 
 ---
@@ -64,7 +64,7 @@ O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em tr
   1. O cliente navega pela vitrine pública, filtra por categoria ou busca textual e seleciona cor e tamanho disponíveis.
   2. O sistema calcula dinamicamente o subtotal e aplica frete grátis (`≥ R$ 299,00`) ou frete fixo (`R$ 24,90`).
   3. No checkout, o cliente preenche nome, e-mail, CPF e método de pagamento (*Lazy Registration*, sem necessidade de senha prévia).
-  4. O backend valida os itens e registra o pedido com status `PENDENTE_PAGAMENTO`. O checkout é acadêmico: não processa pagamentos reais e não baixa o estoque.
+  4. O backend valida os itens e executa a simulação acadêmica: registra o pedido com status `PAGO` e baixa o estoque na mesma transação. Nenhum pagamento real é processado.
 
 ### UC03 — Pós-Venda, Confirmação de Entrega e Trocas (CDC Art. 49)
 * **Atores:** Administrador (confirmação de entrega) e Cliente (solicitação de troca/devolução).
@@ -89,7 +89,7 @@ O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em tr
 * **RN02 (Preços e Quantidades Positivas):** Todo produto deve possuir `precoBase > 0` e toda variante deve possuir `quantidadeEstoque >= 0`.
 * **RN03 (Alerta de Estoque Baixo):** Variantes com saldo entre `1` e `3` unidades (`≤ 3 unidades`) exibem indicador visual de escassez na vitrine e no painel administrativo.
 * **RN04 (Bloqueio de Item Esgotado):** Variantes com `quantidadeEstoque === 0` ficam indisponíveis para seleção e adição à sacola.
-* **RN05 (Pedido pendente):** A criação do pedido é transacional e valida a disponibilidade atual dos itens. O pedido começa com status `PENDENTE_PAGAMENTO`; não há baixa de estoque até uma futura confirmação de pagamento, etapa ainda não implementada.
+* **RN05 (Checkout acadêmico):** A criação do pedido e a baixa de estoque ocorrem na mesma transação (`prisma.$transaction`). O status `PAGO` representa somente a simulação acadêmica; pagamentos reais e sua confirmação ainda não estão implementados.
 * **RN06 (Lazy Registration):** O cliente não precisa criar conta ou senha para comprar; seus dados básicos são vinculados diretamente ao registro do pedido.
 * **RN07 (Política de Frete):** Pedidos com subtotal igual ou superior a **R$ 299,00** recebem frete grátis (**R$ 0,00**); pedidos abaixo desse valor recebem frete fixo de **R$ 24,90**.
 * **RN08 (Pré-requisito de Entrega para Troca):** Nenhuma solicitação de troca ou devolução pode ser aberta enquanto o pedido não estiver com status `ENTREGUE`.

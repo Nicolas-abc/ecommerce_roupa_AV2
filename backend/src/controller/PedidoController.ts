@@ -137,6 +137,16 @@ export class PedidoController {
             precoUnitario: (precoUnitarioCentavos / 100).toFixed(2),
           });
 
+          const estoqueAtualizado = await tx.varianteProduto.updateMany({
+            where: {
+              sku,
+              quantidadeEstoque: { gte: quantidade },
+            },
+            data: { quantidadeEstoque: { decrement: quantidade } },
+          });
+          if (estoqueAtualizado.count !== 1) {
+            throw new AppError(`Estoque insuficiente para ${variante.produto.nome}.`, 409);
+          }
         }
 
         const freteCentavos = subtotalCentavos >= 29_900 ? 0 : 2_490;
@@ -151,7 +161,7 @@ export class PedidoController {
             clienteEmail: clienteEmail.trim().toLowerCase(),
             clienteCpf: clienteCpf.replace(/\D/g, ''),
             metodoPagamento,
-            status: 'PENDENTE_PAGAMENTO',
+            status: 'PAGO',
             valorTotal: (valorTotalCentavos / 100).toFixed(2),
             itens: {
               create: itensPreparados,
