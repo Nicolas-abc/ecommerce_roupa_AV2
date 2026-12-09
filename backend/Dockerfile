@@ -28,4 +28,4 @@ COPY --from=build /app/prisma.config.ts ./prisma.config.ts
 
 EXPOSE 3333
 
-CMD ["npm", "start"]
+CMD ["sh", "-c", "node node_modules/prisma/build/index.js migrate deploy && npm start"]
