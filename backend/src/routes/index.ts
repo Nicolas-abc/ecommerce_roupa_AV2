@@ -25,7 +25,7 @@ function compareSecrets(received: string, expected: string): boolean {
 
 // Autenticação do Painel Lojista
 routes.post('/admin/login', (req, res) => {
-  const { email, senha } = req.body;
+  const { email, senha } = req.body ?? {};
   const adminUser = process.env.ADMIN_USER;
   const adminPass = process.env.ADMIN_PASS;
 

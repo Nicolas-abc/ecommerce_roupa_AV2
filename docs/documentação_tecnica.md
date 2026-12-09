@@ -19,7 +19,7 @@ O **Atelier Moda** é uma aplicação web full-stack de comércio eletrônico B2
 | **Nicolas Andrey** | Desenvolvedor Full-Stack & Líder Técnico | Arquitetura geral do sistema, integração Frontend/Backend, regras de registro de pedidos e especificação do **UC01**. |
 | **Marlos Cesar** | Desenvolvedor Frontend UI/UX & SPA | Implementação da vitrine pública, sacola lateral, responsividade em Tailwind CSS e especificação do **UC02**. |
 | **Yuri Galvão** | Desenvolvedor Backend & Banco de Dados | Modelagem relacional no Prisma/PostgreSQL, endpoints RESTful, regras do CDC e especificação do **UC03**. |
-| **Victor Galvão** | Engenheiro DevOps, Segurança & QA | Autenticação administrativa (`x-admin-token`), conteinerização Docker, testes de integração e especificação do **UC04**. |
+| **Victor Galvão** | Engenheiro DevOps, Segurança & QA | Autenticação administrativa (`x-admin-token`), conteinerização Docker, testes e especificação do **UC04**. |
 
 ---
 
@@ -27,7 +27,7 @@ O **Atelier Moda** é uma aplicação web full-stack de comércio eletrônico B2
 
 O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em três camadas:
 
-1. **Camada de Apresentação (`frontend/`):** Single Page Application (SPA) construída em **React 18 + TypeScript + Vite + Tailwind CSS**. Centraliza as chamadas HTTP no cliente `src/services/api.ts` utilizando `fetch` nativo e injeta o cabeçalho `x-admin-token` nas rotas administrativas.
+1. **Camada de Apresentação (`frontend/`):** Single Page Application (SPA) construída em **React 19 + TypeScript + Vite + Tailwind CSS 4**. Centraliza as chamadas HTTP no cliente `src/services/api.ts` utilizando `fetch` nativo e injeta o cabeçalho `x-admin-token` nas rotas administrativas.
 2. **Camada de Aplicação e Domínio (`backend/`):** API RESTful em **Node.js + Express + TypeScript**, organizada sob o padrão em camadas (**Controller → Service → Repository**):
    * **Controllers (`src/controller/`):** Recebem requisições HTTP, validam parâmetros de entrada e retornam códigos de status semânticos (`200`, `201`, `400`, `401`, `404`, `500`).
    * **Services (`src/services/`):** Implementam as regras de negócio (`RN01`–`RN12`), transações atômicas de estoque e cálculo de prazos legais.
@@ -42,9 +42,9 @@ O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em tr
 | :--- | :--- | :--- |
 | **Produto** | `id`, `nome`, `descricao`, `precoBase`, `categoria`, `composicaoTextil` | `1:N` com `VarianteProduto`. Agrupa variações físicas de cor e tamanho. |
 | **VarianteProduto** | `id`, `sku` (Unique), `cor`, `tamanho`, `quantidadeEstoque`, `produtoId` | `N:1` com `Produto`. Controla o saldo individual por grade (`P`, `M`, `G`, `GG`). |
-| **Pedido** | `id`, `clienteNome`, `clienteEmail`, `clienteCpf`, `metodoPagamento`, `status`, `entregueEm`, `criadoEm` | `1:N` com `ItemPedido` e `1:N` com `SolicitacaoTroca`. |
+| **Pedido** | `id`, `clienteNome`, `clienteEmail`, `clienteCpf` mascarado, `metodoPagamento`, `status`, `entregueEm`, `criadoEm` | `1:N` com `ItemPedido` e `1:N` com `SolicitacaoTroca`. O sistema valida o CPF no checkout, mas guarda somente os quatro últimos dígitos. |
 | **ItemPedido** | `id`, `pedidoId`, `varianteSku`, `quantidade`, `precoUnitario` | Registra o SKU, a quantidade simulada no pedido e o preço unitário; o estoque é debitado durante a transação acadêmica. |
-| **SolicitacaoTroca** | `id`, `pedidoId`, `motivo`, `acaoDesejada`, `codigoPostagem`, `criadoEm` | `N:1` com `Pedido`. Aceita `TROCA_TAMANHO` ou `CREDITO_LOJA`. |
+| **SolicitacaoTroca** | `id`, `pedidoId`, `motivo`, `acaoDesejada`, `codigoPostagem`, `criadoEm` | `N:1` com `Pedido`. Aceita `TROCA_TAMANHO`, `VALE_COMPRAS` ou `REEMBOLSO`. |
 
 ---
 
@@ -70,7 +70,7 @@ O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em tr
 * **Atores:** Administrador (confirmação de entrega) e Cliente (solicitação de troca/devolução).
 * **Fluxo Principal:**
   1. O administrador marca o pedido como entregue (`PATCH /api/pedidos/:id/entregar`), gravando o carimbo temporal `entregueEm`.
-  2. No portal de pós-venda, o cliente informa o número do pedido, o motivo e a ação desejada (`TROCA_TAMANHO` ou `CREDITO_LOJA`).
+  2. No portal de pós-venda, o cliente informa o número do pedido, o motivo e a ação desejada (`TROCA_TAMANHO`, `VALE_COMPRAS` ou `REEMBOLSO`).
   3. O sistema verifica se o pedido está com status `ENTREGUE` e se a solicitação ocorre dentro de **7 dias corridos** a partir de `entregueEm`.
   4. Estando dentro do prazo legal, o sistema registra a solicitação (`POST /api/trocas`) e gera o código de autorização de postagem reversa.
 
@@ -78,8 +78,8 @@ O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em tr
 * **Ator Principal:** Administrador da Loja.
 * **Fluxo Principal:**
   1. O administrador acessa `/admin` e insere a chave de acesso administrativa.
-  2. O frontend armazena o token na sessão e envia o cabeçalho HTTP `x-admin-token` nas requisições protegidas (`POST /api/admin/login`, `POST /api/produtos`, `PATCH /api/produtos/variantes/:sku/estoque`, `PATCH /api/pedidos/:id/entregar`).
-  3. O middleware `adminAuth` valida o token contra a variável de ambiente `ADMIN_TOKEN`; tokens ausentes ou inválidos são bloqueados com status `401 Unauthorized`.
+  2. O frontend envia e-mail e senha para `POST /api/admin/login`. O backend compara esses dados com `ADMIN_USER` e `ADMIN_PASS` do arquivo de ambiente e retorna um token aleatório.
+  3. O frontend guarda esse token durante a sessão e envia o cabeçalho `x-admin-token` nas rotas protegidas. O backend mantém tokens ativos na memória; ao reiniciar, as sessões são encerradas. A configuração é adequada para a demonstração acadêmica.
 
 ---
 
@@ -96,16 +96,37 @@ O sistema adota uma arquitetura **Cliente-Servidor (RESTful)** desacoplada em tr
 * **RN09 (Prazo Legal de Arrependimento — CDC Art. 49):** Solicitações de troca ou devolução só são aceitas até **7 dias corridos** contados a partir de `entregueEm`.
 * **RN10 (Geração de Postagem Reversa):** Toda solicitação de troca aprovada gera automaticamente um código único de autorização de postagem.
 * **RN11 (Isolamento de Rotas Administrativas):** Operações de escrita no catálogo, ajuste de estoque e confirmação de entrega exigem cabeçalho `x-admin-token` válido.
-* **RN12 (Proteção de Segredos e CORS):** Credenciais (`DATABASE_URL`, `ADMIN_TOKEN`) residem exclusivamente em arquivos `.env` ignorados pelo Git, e a API restringe origens via política CORS.
+* **RN12 (Proteção de Segredos e CORS):** Credenciais (`DATABASE_URL`, `ADMIN_USER`, `ADMIN_PASS`) ficam em arquivos `.env` ignorados pelo Git, e a API restringe origens via política CORS.
 
 ---
 
 ## 6. Contratos da API REST (`http://localhost:3333/api`)
 
-### 6.1. Autenticação Administrativa
-* **Rota:** `POST /api/admin/login`
-* **Payload (JSON):**
+### 6.1. Login administrativo
+
+`POST /api/admin/login` recebe as credenciais configuradas em `ADMIN_USER` e `ADMIN_PASS`:
+
 ```json
 {
-  "token": "sua-chave-admin"
+  "email": "admin@example.com",
+  "senha": "change-me"
 }
+```
+
+Em caso de sucesso, a API retorna um token de sessão. As rotas administrativas recebem esse valor no cabeçalho `x-admin-token`.
+
+### 6.2. Rotas principais
+
+| Método | Rota | Acesso | Uso |
+| --- | --- | --- | --- |
+| `GET` | `/produtos` | Público | Lista produtos ativos e variantes. |
+| `POST` | `/pedidos` | Público | Cria pedido com pagamento simulado e baixa estoque. |
+| `POST` | `/trocas` | Público | Solicita troca após entrega, respeitando o prazo configurado. |
+| `GET` | `/pedidos` | Administrador | Lista pedidos. |
+| `POST` | `/produtos` | Administrador | Cadastra produto e variantes. |
+| `POST` | `/produtos/:id/variantes` | Administrador | Adiciona uma variante. |
+| `PATCH` | `/produtos/variantes/:sku/estoque` | Administrador | Atualiza estoque. |
+| `DELETE` | `/produtos/:id` | Administrador | Desativa produto. |
+| `PATCH` | `/pedidos/:id/entregar` | Administrador | Registra entrega. |
+
+Para iniciar o ambiente local, veja o [guia da raiz do projeto](../README.md).

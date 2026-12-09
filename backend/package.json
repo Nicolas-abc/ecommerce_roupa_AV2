@@ -5,7 +5,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node node_modules/tsx/dist/cli.mjs --test src/services/ProdutoServiceImpl.test.ts",
+    "test": "node --import tsx src/services/ProdutoServiceImpl.test.ts && node --import tsx src/utils/cpf.test.ts",
     "build": "node node_modules/typescript/bin/tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "migrate:deploy": "node node_modules/prisma/build/index.js migrate deploy",

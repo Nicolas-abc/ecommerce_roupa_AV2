@@ -2,27 +2,15 @@ import type { Request, Response } from 'express';
 import { randomInt } from 'node:crypto';
 import { AppError } from '../errors/appError.js';
 import { prisma } from '../lib/prisma.js';
+import { mascararCpf, validarCpf } from '../utils/cpf.js';
 
 function getPrismaErrorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('code' in error)) return undefined;
   return typeof error.code === 'string' ? error.code : undefined;
 }
 
-function validarCpf(cpfInformado: string): boolean {
-  const cpf = cpfInformado.replace(/\D/g, '');
-  if (!/^\d{11}$/.test(cpf) || /^(\d)\1+$/.test(cpf)) return false;
-
-  let soma = 0;
-  for (let i = 0; i < 9; i += 1) soma += Number(cpf[i]) * (10 - i);
-  let digito = (soma * 10) % 11;
-  if (digito === 10) digito = 0;
-  if (digito !== Number(cpf[9])) return false;
-
-  soma = 0;
-  for (let i = 0; i < 10; i += 1) soma += Number(cpf[i]) * (11 - i);
-  digito = (soma * 10) % 11;
-  if (digito === 10) digito = 0;
-  return digito === Number(cpf[10]);
+function protegerCpf<T extends { clienteCpf: string }>(pedido: T): T {
+  return { ...pedido, clienteCpf: mascararCpf(pedido.clienteCpf) };
 }
 
 export class PedidoController {
@@ -35,7 +23,7 @@ export class PedidoController {
         },
         orderBy: { criadoEm: 'desc' },
       });
-      return res.json(pedidos);
+      return res.json(pedidos.map(protegerCpf));
     } catch (error) {
       console.error('Erro ao listar pedidos:', error);
       return res.status(500).json({ error: 'Erro ao listar pedidos.' });
@@ -159,7 +147,8 @@ export class PedidoController {
           data: {
             clienteNome: clienteNome.trim(),
             clienteEmail: clienteEmail.trim().toLowerCase(),
-            clienteCpf: clienteCpf.replace(/\D/g, ''),
+            // O projeto não precisa reter o CPF completo após validá-lo no checkout.
+            clienteCpf: mascararCpf(clienteCpf),
             metodoPagamento,
             status: 'PAGO',
             valorTotal: (valorTotalCentavos / 100).toFixed(2),
@@ -173,7 +162,7 @@ export class PedidoController {
           },
         });
       }, { isolationLevel: 'Serializable' });
-      return res.status(201).json(pedidoCriado);
+      return res.status(201).json(protegerCpf(pedidoCriado));
     } catch (error) {
       if (error instanceof AppError) {
         return res.status(error.statusCode).json({ error: error.message });
@@ -224,7 +213,7 @@ export class PedidoController {
       if (!atualizado) {
         return res.status(404).json({ error: 'Pedido não encontrado.' });
       }
-      return res.json(atualizado);
+      return res.json(protegerCpf(atualizado));
     } catch (error) {
       console.error('Erro ao confirmar entrega:', error);
       return res.status(500).json({ error: 'Erro ao confirmar entrega.' });
